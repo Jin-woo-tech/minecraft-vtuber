@@ -113,6 +113,14 @@ export const DEFAULTS = () => ({
     talkBob: 1.0,
     elbowBend: 10,           // degrees of elbow bend when the arms aren't tracked
   },
+  glass: {                   // lenses over goggles or glasses painted on the skin (glass.js)
+    show: false,
+    x: 0, y: 0, w: 2, h: 2,  // the lens on the viewer's left, skin pixels on the 8x8 face; the other mirrors it
+    color: '#5fb8b2',
+    tint: 0.6,               // how strongly the glass covers the skin's own pixels
+    shine: 1.0,
+    glintEvery: 5,           // seconds, 0 = no glints
+  },
   nametag: {
     enabled: false,
     text: '',                // empty = "Player"

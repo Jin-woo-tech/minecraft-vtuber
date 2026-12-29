@@ -62,6 +62,18 @@ export function buildGui(app) {
   app.rigCtrls = [fFace.add(s.face.rig, 'useEyes').name('Use designed eyes').onChange(save), fFace.add(s.face.rig, 'useMouth').name('Use designed mouth').onChange(save)];
   fFace.add({ open: () => app.editor.toggle(true) }, 'open').name('Simple face editor (paints the skin)');
 
+  // ---- Glass lenses
+  const fGlass = gui.addFolder('Glass lenses (goggles, glasses)');
+  fGlass.add(s.glass, 'show').name('Glass over painted lenses').onChange(save);
+  fGlass.addColor(s.glass, 'color').name('Glass colour').onChange(save);
+  fGlass.add(s.glass, 'tint', 0, 1, 0.05).name('Glass strength').onChange(save);
+  fGlass.add(s.glass, 'shine', 0, 1.5, 0.05).name('Reflection').onChange(save);
+  fGlass.add(s.glass, 'glintEvery', 0, 20, 0.5).name('Glint every (s, 0 = off)').onChange(save);
+  fGlass.add(s.glass, 'x', 0, 4, 0.5).name('Lens left / right').onChange(save);
+  fGlass.add(s.glass, 'y', 0, 7, 0.5).name('Lens up / down').onChange(save);
+  fGlass.add(s.glass, 'w', 0.5, 4, 0.5).name('Lens width').onChange(save);
+  fGlass.add(s.glass, 'h', 0.5, 4, 0.5).name('Lens height').onChange(save);
+
   // ---- Nametag
   const fTag = gui.addFolder('Nametag');
   fTag.add(s.nametag, 'enabled').name('Show nametag').onChange(save);

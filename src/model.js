@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { composeState, skinTone } from './faces.js';
 import { Nametag } from './nametag.js';
 import { FaceRig, rigInput, mouthRow } from './facerig.js';
+import { Lenses } from './glass.js';
 
 /**
  * The six faces of a Minecraft "box UV" part of size W×H×D texels.
@@ -230,6 +231,8 @@ export class Avatar {
     this.nametag = new Nametag();
     this.faceRig = new FaceRig();
     g.head.add(this.faceRig.mesh);
+    this.lenses = new Lenses();
+    g.head.add(this.lenses.group);
   }
 
   build(skin, settings) {
@@ -427,6 +430,7 @@ export class Avatar {
     g.cape.visible = settings.cape.show;
     this.updateCape(t, settings);
 
+    this.lenses.update(t, settings.glass);
     this.faceRig.update(rig, rigInput(pose), this.tone, settings.model, noMouth);
     const eyes = !!rig?.useEyes, mouth = !!rig?.useMouth && !noMouth;
     this.setFace({ eyeR: !eyes && pose.blinkR, eyeL: !eyes && pose.blinkL, mouth: mouth ? 0 : pose.mouthLevel, designedEyes: eyes, designedMouth: mouth });

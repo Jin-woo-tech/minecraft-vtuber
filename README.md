@@ -85,6 +85,8 @@ Pull or download the new version, run `npm install` again, then restart. Your se
   how crisp the text is; use *Size* to make it bigger.
 - **Hair motion:** *Model → Hair motion* (on by default) lets the head's outer layer hang from the top of the head and trail a little
   behind when you turn or nod. *Hair motion amount* sets how far.
+- **Glass lenses:** *Glass lenses* (off by default) puts tinted glass over goggles or glasses painted on the face, with a shine that
+  slides across as you turn and a glint now and then. Move and resize the lens to fit your skin; the other one mirrors it.
 - **Background:** upload an image or a looping video, or use a colour or green screen.
 - **Settings search:** type in the search box at the top of the panel to find a setting.
 - **H** hides all UI. Drag to orbit, scroll to zoom, right-drag to pan.
