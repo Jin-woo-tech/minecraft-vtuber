@@ -35,6 +35,8 @@ export const DEFAULTS = () => ({
     elbowRow: 5,             // arm pixel row (0 = shoulder top) that stretches at the elbow
     hair: false,             // the head's outer layer trails head movement (new installs: on, main.js newInstallDefaults)
     hairAmount: 3.0,         // how far it trails
+    cloth: false,            // the jacket and sleeves (body and arm outer layers) trail the body and arms
+    clothAmount: 1.0,        // how far they trail
   },
   face: {
     patches: null,           // { neutral, blink, mouthQuiet, mouthLoud, designed }: 64 entries of null | '#rrggbb'

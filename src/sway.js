@@ -1,4 +1,4 @@
-// Hair motion: how the head's outer layer trails the head and body. Every pixel row has its
+// Hair and clothes motion: how the outer layer trails the part it hangs from. Every pixel row has its
 // own spring, stiff at the top and softer towards the edge, so a move runs down it as a wave.
 
 const STEP = 1 / 120;                        // small steps keep the springs stable at low FPS
@@ -7,13 +7,16 @@ const HANG_LENGTH = 8;                       // skin pixels: turns a sideways mo
 // stiff: spring stiffness (rad/s) at the top and the edge. damping: ratio, < 1 overshoots a little.
 // gain, max: the edge's lean per radian of trail, and its limit, at amount 1. air: how much the breeze moves it.
 export const HAIR = { stiff: [14, 6.5], damping: 0.42, gain: 0.65, max: 0.3, air: 1 };
+// Clothes lie on the body: more than a small lean would push them through it.
+export const JACKET = { stiff: [14, 7], damping: 0.4, gain: 1.2, max: 0.065, air: 0.8 };
+export const SLEEVE = { stiff: [9, 9], damping: 0.4, gain: 0.3, max: 0.03, air: 0 };
 
 /**
- * What the hair follows, as [pitch, yaw, roll]. pitch / yaw / roll: the head's rotation.
- * x, z: how far the head has moved from rest (skin pixels), so leaning moves it too.
+ * What hair or a jacket follows, as [pitch, yaw, roll]. pitch / yaw / roll: the rotation of what it hangs from.
+ * x, z: how far that has moved from rest (skin pixels), so leaning moves it too.
  */
 export function swayTarget({ pitch, yaw, roll, x = 0, z = 0 }) {
-  const c = Math.cos(yaw), s = Math.sin(yaw);   // the move as seen from the turned head
+  const c = Math.cos(yaw), s = Math.sin(yaw);   // the move as seen from the turned head or body
   return [pitch - (s * x + c * z) / HANG_LENGTH, yaw, roll + (c * x - s * z) / HANG_LENGTH];
 }
 

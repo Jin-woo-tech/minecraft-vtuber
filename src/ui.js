@@ -54,6 +54,8 @@ export function buildGui(app) {
   fModel.add(s.model, 'elbowRow', 1, 10, 1).name('Elbow joint row (0 = shoulder)').onChange(rebuild);
   fModel.add(s.model, 'hair').name('Hair motion (head outer layer)').onChange(rebuild);
   fModel.add(s.model, 'hairAmount', 0, 3, 0.05).name('Hair motion amount').onChange(save);
+  fModel.add(s.model, 'cloth').name('Clothes motion (jacket, sleeves)').onChange(rebuild);
+  fModel.add(s.model, 'clothAmount', 0, 2, 0.05).name('Clothes motion amount').onChange(save);
   fModel.add(s.model, 'scale', 0.3, 3, 0.01).name('Model scale').onChange(rebuild);
 
   // ---- Faces

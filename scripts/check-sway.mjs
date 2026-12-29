@@ -1,16 +1,16 @@
-// node scripts/check-sway.mjs: the hair trails the head and body as a wave, reacts to small moves and settles.
+// node scripts/check-sway.mjs: hair and clothes trail the head, body and arms as a wave, reacts to small moves and settles.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 // The package is CommonJS for Node, so load a .mjs copy of the browser module.
 const copy = new URL('./.sway-check.mjs', import.meta.url);
 fs.copyFileSync(new URL('../src/sway.js', import.meta.url), copy);
-const { Sway, swayTarget } = await import(copy).finally(() => fs.rmSync(copy));
+const { Sway, swayTarget, HAIR, JACKET, SLEEVE } = await import(copy).finally(() => fs.rmSync(copy));
 
 const ROWS = 8, rest = { pitch: 0, yaw: 0, roll: 0 };
 /** Lean of every row (summed down the chain) per frame. move(t) = the head's state. */
-function run(move, { fps = 60, secs = 4, amount = 1, sway = 0 } = {}) {
-  const hair = new Sway(ROWS), out = [];
+function run(move, { fps = 60, secs = 4, amount = 1, sway = 0, cloth = HAIR, rows = ROWS } = {}) {
+  const hair = new Sway(rows, cloth), out = [];
   for (let i = 0; i <= secs * fps; i++) {
     const sum = [0, 0, 0];
     out.push(hair.update(i / fps, swayTarget(move(i / fps)), amount, sway).map((b) => b.map((v, a) => (sum[a] += v))));
@@ -39,4 +39,12 @@ assert.ok(peak(run((t) => ({ ...rest, yaw: 8 * ease(t) })), ROWS - 1, 1) <= 0.3,
 assert.ok(run(() => ({ ...rest, yaw: 1 }), { amount: 0, sway: 1 }).every((f) => f.every((r) => r.every((v) => v === 0))), 'amount 0 should stop it');
 const slow = run((t) => ({ ...rest, yaw: 0.4 * ease(t) }), { fps: 20 });
 assert.ok(Math.abs(peak(slow, ROWS - 1, 1) - peak(turn, ROWS - 1, 1)) < 0.02, 'motion depends on the frame rate');
-console.log('ok: hair motion');
+
+// Clothes: same motion, but the edge never moves far enough to go through the body (the outer layer is 0.75 px deep).
+for (const [name, cloth, rows] of [['jacket', JACKET, 12], ['sleeve', SLEEVE, 1]]) {
+  const swing = run((t) => ({ ...rest, yaw: 8 * ease(t), x: -40 * ease(t) }), { cloth, rows, amount: 2 });
+  const shift = Math.max(...swing.map((f) => Math.abs(f.reduce((sum, r) => sum + r[2], 0)) * (12 / rows)));
+  assert.ok(shift > 0.2, `${name} hardly moves`);
+  assert.ok(shift < 0.8, `${name} moves too far: ${shift.toFixed(2)} px`);
+}
+console.log('ok: hair and clothes motion');
