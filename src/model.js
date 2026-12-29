@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { composeState, skinTone } from './faces.js';
 import { Nametag } from './nametag.js';
 import { FaceRig, rigInput, mouthRow } from './facerig.js';
+import { Sway, swayTarget, HAIR } from './sway.js';
 
 /**
  * The six faces of a Minecraft "box UV" part of size W×H×D texels.
@@ -182,8 +183,6 @@ function addHairSkin(geo) {
   geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(idx, 4));
   geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(w, 4));
 }
-// How the hair trails the head: spring stiffness (rad/s) and damping ratio (< 1 overshoots a little).
-const HAIR_SPRING = 12, HAIR_DAMPING = 0.4;
 
 /** Skins mesh to bones (children of mesh) in their current pose, which becomes the rest pose. */
 function bindSkin(mesh, group, bones) {
@@ -200,6 +199,7 @@ const DEG = Math.PI / 180;
 
 const X_AXIS = new THREE.Vector3(1, 0, 0);
 const _elbowIdle = new THREE.Quaternion();
+const _pivot = new THREE.Vector3();
 
 /** The rigged avatar: pivot groups + meshes. The head is rebuilt per expression. */
 export class Avatar {
@@ -420,7 +420,7 @@ export class Avatar {
       if (arm && arm.w > 0.001 && arm.qe) bone.quaternion.slerp(arm.qe, arm.w);
     }
 
-    if (this.hairBones) this.updateHair(pose, settings.model.hairAmount);
+    if (this.hairBones) this.updateHair(t, settings.model.hairAmount, a.idleSway);
     // The designed face takes over the eyes and mouth, over the skin with its Default face (not the Normal one).
     const rig = settings.face.rig;
     const noMouth = !!settings.audio?.mouthOff;   // Disable mouth: the skin's own mouth, nothing drawn over it
@@ -432,26 +432,15 @@ export class Avatar {
     this.setFace({ eyeR: !eyes && pose.blinkR, eyeL: !eyes && pose.blinkL, mouth: mouth ? 0 : pose.mouthLevel, designedEyes: eyes, designedMouth: mouth });
   }
 
-  /**
-   * Hair hangs from the top of the head: a springy copy of the head's rotation trails the real
-   * one, and the difference bends the hair, so it leans away from each turn or nod and settles.
-   */
-  updateHair(pose, amount) {
-    const target = [pose.headPitch, pose.headYaw, pose.headRoll + pose.lean];
-    const h = (this.hair ||= { t: 0, x: [0, 0, 0], v: [0, 0, 0] });
-    const dt = pose.t - h.t;
-    h.t = pose.t;
-    if (!(dt > 0 && dt < 0.25)) { h.x = [...target]; h.v = [0, 0, 0]; }   // first frame, or back after a pause: at rest
-    else for (let left = dt; left > 1e-6; left -= 1 / 120) {             // small steps keep the spring stable at low FPS
-      const s = Math.min(left, 1 / 120);
-      for (let a = 0; a < 3; a++) {
-        h.v[a] += (HAIR_SPRING ** 2 * (target[a] - h.x[a]) - 2 * HAIR_DAMPING * HAIR_SPRING * h.v[a]) * s;
-        h.x[a] += h.v[a] * s;
-      }
-    }
-    // At amount 1 the bottom row leans at most ~17°; the bend is shared out along the chain.
-    const bend = (a) => THREE.MathUtils.clamp(h.x[a] - target[a], -0.6, 0.6) * 0.5 * amount / this.hairBones.length;
-    for (const b of this.hairBones) b.rotation.set(bend(0), bend(1), bend(2), 'YXZ');
+  /** Hair hangs from the top of the head and trails it: turns, nods, talking, and the body leaning under it (sway.js). */
+  updateHair(t, amount, sway) {
+    const { torso, head } = this.groups;
+    _pivot.copy(head.position).applyEuler(torso.rotation);   // where leaning has moved the head to
+    const target = swayTarget({
+      pitch: head.rotation.x, yaw: torso.rotation.y + head.rotation.y, roll: head.rotation.z, x: _pivot.x, z: _pivot.z,
+    });
+    const bends = (this.hair ||= new Sway(this.hairBones.length, HAIR)).update(t, target, amount, sway);
+    this.hairBones.forEach((b, j) => b.rotation.set(...bends[j], 'YXZ'));
   }
 
   /** Place the nametag in world space. Must run after update() and before render(). */
