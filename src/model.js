@@ -5,6 +5,8 @@ import * as THREE from 'three';
 import { composeState, skinTone } from './faces.js';
 import { Nametag } from './nametag.js';
 import { FaceRig, rigInput, mouthRow } from './facerig.js';
+import { Lenses } from './glass.js';
+import { Sway, swayTarget, HAIR, JACKET, SLEEVE } from './sway.js';
 
 /**
  * The six faces of a Minecraft "box UV" part of size W×H×D texels.
@@ -90,8 +92,12 @@ function buildPart(def, skin, opts) {
   const [bu, bv] = def.uv.map((v) => v * s);
   for (const f of specs) {
     for (let j = 0; j < f.rows; j++) for (let i = 0; i < f.cols; i++) {
-      const [r, g, b, a] = px(bu + f.su + i, bv + f.sv + j);
+      let [r, g, b, a] = px(bu + f.su + i, bv + f.sv + j);
       if (opts.transparent && a < 128) continue;
+      if (opts.lined) {   // moving clothes: what they cover gets their colour, so it doesn't peek out as they slide
+        const over = px(def.outer[0] * s + f.su + i, def.outer[1] * s + f.sv + j);
+        if (over[3] >= 128) [r, g, b] = over;
+      }
       const cell = f.cell(i, j);
       const key = cell[0] + W * (cell[1] + H * cell[2]);
       let entry = cells.get(key);
@@ -142,7 +148,7 @@ function buildPart(def, skin, opts) {
     }
   }
   const geo = buf.toGeometry();
-  geo.userData.outerStart = outerStart;   // vertices from here on are the outer layer (see addHairSkin)
+  geo.userData.outerStart = outerStart;   // vertices from here on are the outer layer (see addHangSkin)
   return geo;
 }
 
@@ -163,27 +169,52 @@ function addElbowSkin(geo, splitY) {
 }
 
 /**
- * Hair: the head's base layer follows a fixed bone (0). The outer layer hangs from a chain of
- * bones that starts at the top of the head (bone 1) and goes down one pixel row per bone, each
+ * Hair and jackets: the part's base layer follows a fixed bone (0). The outer layer hangs from a chain
+ * of bones that starts at the top of the part (bone 1) and goes down one pixel row per bone, each
  * vertex blended between the two nearest. Every chain bone bends a little, so the lower a
  * pixel is, the further it trails.
  */
-const HAIR_ROWS = 8;
-function addHairSkin(geo) {
+const HEAD_ROWS = 8, BODY_ROWS = 12;   // the part's height; its pivot is at the bottom
+function addHangSkin(geo, rows) {
   const pos = geo.attributes.position, start = geo.userData.outerStart;
   const idx = new Uint16Array(pos.count * 4), w = new Float32Array(pos.count * 4);
   for (let i = 0; i < pos.count; i++) {
     if (i < start) { w[i * 4] = 1; continue; }
-    const r = THREE.MathUtils.clamp(HAIR_ROWS - pos.getY(i), 0, HAIR_ROWS);   // rows below the top of the head
-    const k = Math.min(Math.floor(r), HAIR_ROWS - 1), f = r - k;
+    const r = THREE.MathUtils.clamp(rows - pos.getY(i), 0, rows);   // rows below the top
+    const k = Math.min(Math.floor(r), rows - 1), f = r - k;
     idx[i * 4] = 1 + k; idx[i * 4 + 1] = 2 + k;
     w[i * 4] = 1 - f; w[i * 4 + 1] = f;
   }
   geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(idx, 4));
   geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(w, 4));
 }
-// How the hair trails the head: spring stiffness (rad/s) and damping ratio (< 1 overshoots a little).
-const HAIR_SPRING = 12, HAIR_DAMPING = 0.4;
+/** Adds addHangSkin's bones to mesh and returns the ones that bend: every chain bone below the top one. */
+function hangFrom(mesh, group, rows) {
+  const bones = [new THREE.Bone()];
+  mesh.add(bones[0]);
+  for (let j = 0; j <= rows; j++) {
+    const b = new THREE.Bone();
+    b.position.y = j ? -1 : rows;    // the chain starts at the top of the part
+    (j ? bones[j] : mesh).add(b);
+    bones.push(b);
+  }
+  bindSkin(mesh, group, bones);
+  return bones.slice(2);
+}
+
+/**
+ * Sleeves: after addElbowSkin, blends the outer layer from its arm bone at the shoulder (0 or 1) to that
+ * bone's sway bone (2 or 3) at the cuff. Both sway bones turn around the shoulder, so the sleeve stays whole at the elbow.
+ */
+const SHOULDER_Y = 2, ARM_LENGTH = 12;
+function addSleeveSkin(geo) {
+  const pos = geo.attributes.position, idx = geo.attributes.skinIndex, w = geo.attributes.skinWeight;
+  for (let i = geo.userData.outerStart; i < pos.count; i++) {
+    const d = THREE.MathUtils.clamp((SHOULDER_Y - pos.getY(i)) / ARM_LENGTH, 0, 1) ** 1.3;
+    idx.setY(i, idx.getX(i) + 2);
+    w.setXY(i, 1 - d, d);
+  }
+}
 
 /** Skins mesh to bones (children of mesh) in their current pose, which becomes the rest pose. */
 function bindSkin(mesh, group, bones) {
@@ -200,6 +231,7 @@ const DEG = Math.PI / 180;
 
 const X_AXIS = new THREE.Vector3(1, 0, 0);
 const _elbowIdle = new THREE.Quaternion();
+const _pivot = new THREE.Vector3(), _dir = new THREE.Vector3(), _limbQ = new THREE.Quaternion();
 
 /** The rigged avatar: pivot groups + meshes. The head is rebuilt per expression. */
 export class Avatar {
@@ -230,6 +262,8 @@ export class Avatar {
     this.nametag = new Nametag();
     this.faceRig = new FaceRig();
     g.head.add(this.faceRig.mesh);
+    this.lenses = new Lenses();
+    g.head.add(this.lenses.group);
   }
 
   build(skin, settings) {
@@ -250,37 +284,45 @@ export class Avatar {
     const row = Math.max(1, Math.min(10, Math.round(m.elbowRow)));
     const splitY = 1.5 - row;                    // middle of the joint row
     this.elbows = {};
-    this.hairBones = null;
+    this.hairBones = this.jacketBones = null;
+    this.sleeves = {};
     for (const [name, def] of Object.entries(defs)) {
       const old = this.meshes[name];
       if (old) { if (name !== 'head') old.geometry.dispose(); old.parent.remove(old); }
       const isArm = name === 'leftArm' || name === 'rightArm';
-      const jointed = isArm && m.elbows;
+      const jointed = isArm && (m.elbows || m.cloth);
       const geo = name === 'head' ? new THREE.BufferGeometry()
-        : buildPart(def, skin, this.opts);
+        : buildPart(def, skin, { ...this.opts, lined: m.cloth && m.showOuter && (isArm || name === 'body') });
       let mesh;
       if (jointed) {
-        addElbowSkin(geo, splitY);
+        const split = m.elbows ? splitY : -ARM_LENGTH;   // elbows off: the joint is below the hand
+        addElbowSkin(geo, split);
         mesh = new THREE.SkinnedMesh(geo, this.material);
         const upper = new THREE.Bone(), elbow = new THREE.Bone();
-        elbow.position.set(0, splitY, 0);
+        elbow.position.set(0, split, 0);
         upper.add(elbow);
         mesh.add(upper);
-        bindSkin(mesh, this.groups[name], [upper, elbow]);
-        this.elbows[name === 'leftArm' ? 'left' : 'right'] = elbow;
-      } else if (name === 'head' && m.hair) {
-        // The head's geometry comes later (setFace), with addHairSkin's weights for these bones.
-        mesh = new THREE.SkinnedMesh(geo, this.material);
-        const bones = [new THREE.Bone()];
-        mesh.add(bones[0]);
-        for (let j = 0; j <= HAIR_ROWS; j++) {
-          const b = new THREE.Bone();
-          b.position.y = j ? -1 : HAIR_ROWS;    // the chain starts at the top of the head
-          (j ? bones[j] : mesh).add(b);
-          bones.push(b);
+        const bones = [upper, elbow], side = name === 'leftArm' ? 'left' : 'right';
+        if (m.cloth) {
+          addSleeveSkin(geo);
+          const sway = [new THREE.Bone(), new THREE.Bone()];
+          sway[0].position.y = SHOULDER_Y;
+          sway[1].position.y = SHOULDER_Y - split;
+          upper.add(sway[0]);
+          elbow.add(sway[1]);
+          bones.push(...sway);
+          this.sleeves[side] = sway;
         }
-        bindSkin(mesh, this.groups.head, bones);
-        this.hairBones = bones.slice(2);        // every chain bone below the top one bends
+        bindSkin(mesh, this.groups[name], bones);
+        if (m.elbows) this.elbows[side] = elbow;
+      } else if (name === 'head' && m.hair) {
+        // The head's geometry comes later (setFace), with addHangSkin's weights for these bones.
+        mesh = new THREE.SkinnedMesh(geo, this.material);
+        this.hairBones = hangFrom(mesh, this.groups.head, HEAD_ROWS);
+      } else if (name === 'body' && m.cloth) {
+        addHangSkin(geo, BODY_ROWS);
+        mesh = new THREE.SkinnedMesh(geo, this.material);
+        this.jacketBones = hangFrom(mesh, this.groups.body, BODY_ROWS);
       } else {
         mesh = new THREE.Mesh(geo, this.material);
       }
@@ -369,7 +411,7 @@ export class Avatar {
     if (!geo) {
       const data = composeState(this.skin, this.settings, state);
       geo = buildPart(this.headDef, { ...this.skin, data }, this.opts);
-      if (this.hairBones) addHairSkin(geo);
+      if (this.hairBones) addHangSkin(geo, HEAD_ROWS);
       this.faceCache.set(key, geo);
     }
     this.meshes.head.geometry = geo;
@@ -420,38 +462,52 @@ export class Avatar {
       if (arm && arm.w > 0.001 && arm.qe) bone.quaternion.slerp(arm.qe, arm.w);
     }
 
-    if (this.hairBones) this.updateHair(pose, settings.model.hairAmount);
+    if (this.hairBones) this.updateHair(t, settings.model.hairAmount, a.idleSway);
+    if (settings.model.cloth) this.updateClothes(t, settings.model.clothAmount, a.idleSway);
     // The designed face takes over the eyes and mouth, over the skin with its Default face (not the Normal one).
     const rig = settings.face.rig;
     const noMouth = !!settings.audio?.mouthOff;   // Disable mouth: the skin's own mouth, nothing drawn over it
     g.cape.visible = settings.cape.show;
     this.updateCape(t, settings);
 
+    this.lenses.update(t, settings.glass);
     this.faceRig.update(rig, rigInput(pose), this.tone, settings.model, noMouth);
     const eyes = !!rig?.useEyes, mouth = !!rig?.useMouth && !noMouth;
     this.setFace({ eyeR: !eyes && pose.blinkR, eyeL: !eyes && pose.blinkL, mouth: mouth ? 0 : pose.mouthLevel, designedEyes: eyes, designedMouth: mouth });
   }
 
-  /**
-   * Hair hangs from the top of the head: a springy copy of the head's rotation trails the real
-   * one, and the difference bends the hair, so it leans away from each turn or nod and settles.
-   */
-  updateHair(pose, amount) {
-    const target = [pose.headPitch, pose.headYaw, pose.headRoll + pose.lean];
-    const h = (this.hair ||= { t: 0, x: [0, 0, 0], v: [0, 0, 0] });
-    const dt = pose.t - h.t;
-    h.t = pose.t;
-    if (!(dt > 0 && dt < 0.25)) { h.x = [...target]; h.v = [0, 0, 0]; }   // first frame, or back after a pause: at rest
-    else for (let left = dt; left > 1e-6; left -= 1 / 120) {             // small steps keep the spring stable at low FPS
-      const s = Math.min(left, 1 / 120);
-      for (let a = 0; a < 3; a++) {
-        h.v[a] += (HAIR_SPRING ** 2 * (target[a] - h.x[a]) - 2 * HAIR_DAMPING * HAIR_SPRING * h.v[a]) * s;
-        h.x[a] += h.v[a] * s;
-      }
+  /** Hair hangs from the top of the head and trails it: turns, nods, talking, and the body leaning under it (sway.js). */
+  updateHair(t, amount, sway) {
+    const { torso, head } = this.groups;
+    _pivot.copy(head.position).applyEuler(torso.rotation);   // where leaning has moved the head to
+    const target = swayTarget({
+      pitch: head.rotation.x, yaw: torso.rotation.y + head.rotation.y, roll: head.rotation.z, x: _pivot.x, z: _pivot.z,
+    });
+    const bends = (this.hair ||= new Sway(this.hairBones.length, HAIR)).update(t, target, amount, sway);
+    this.hairBones.forEach((b, j) => b.rotation.set(...bends[j], 'YXZ'));
+  }
+
+  /** The jacket trails the body turning and leaning; the sleeves trail the arms (sway.js). */
+  updateClothes(t, amount, sway) {
+    const { torso } = this.groups;
+    if (this.jacketBones) {
+      _pivot.set(0, BODY_ROWS, 0).applyEuler(torso.rotation);   // where leaning has moved the shoulders to
+      const target = swayTarget({ pitch: 0, yaw: torso.rotation.y, roll: 0, x: _pivot.x, z: _pivot.z });
+      const bends = (this.jacket ||= new Sway(BODY_ROWS, JACKET)).update(t, target, amount, sway);
+      this.jacketBones.forEach((b, j) => b.rotation.set(...bends[j], 'YXZ'));
     }
-    // At amount 1 the bottom row leans at most ~17°; the bend is shared out along the chain.
-    const bend = (a) => THREE.MathUtils.clamp(h.x[a] - target[a], -0.6, 0.6) * 0.5 * amount / this.hairBones.length;
-    for (const b of this.hairBones) b.rotation.set(bend(0), bend(1), bend(2), 'YXZ');
+    for (const [side, bones] of Object.entries(this.sleeves)) {
+      _limbQ.copy(torso.quaternion).multiply(this.groups[side === 'left' ? 'leftArm' : 'rightArm'].quaternion);
+      const sims = ((this.sleeveSims ||= {})[side] ||= bones.map(() => new Sway(1, SLEEVE)));
+      bones.forEach((bone, i) => {   // upper arm, forearm: follow the way each points
+        if (i && this.elbows[side]) _limbQ.multiply(this.elbows[side].quaternion);
+        _dir.set(0, -1, 0).applyQuaternion(_limbQ);
+        const [trail] = sims[i].update(t, _dir.toArray(), amount, sway);
+        _dir.fromArray(trail).applyQuaternion(_limbQ.invert());   // as the arm sees it
+        _limbQ.invert();
+        bone.rotation.set(-_dir.z, 0, _dir.x);
+      });
+    }
   }
 
   /** Place the nametag in world space. Must run after update() and before render(). */

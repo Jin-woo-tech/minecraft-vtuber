@@ -35,6 +35,8 @@ export const DEFAULTS = () => ({
     elbowRow: 5,             // arm pixel row (0 = shoulder top) that stretches at the elbow
     hair: false,             // the head's outer layer trails head movement (new installs: on, main.js newInstallDefaults)
     hairAmount: 3.0,         // how far it trails
+    cloth: false,            // the jacket and sleeves (body and arm outer layers) trail the body and arms
+    clothAmount: 1.0,        // how far they trail
   },
   face: {
     patches: null,           // { neutral, blink, mouthQuiet, mouthLoud, designed }: 64 entries of null | '#rrggbb'
@@ -114,6 +116,14 @@ export const DEFAULTS = () => ({
     idleSway: 1.0,
     talkBob: 1.0,
     elbowBend: 10,           // degrees of elbow bend when the arms aren't tracked
+  },
+  glass: {                   // lenses over goggles or glasses painted on the skin (glass.js)
+    show: false,
+    x: 0, y: 0, w: 2, h: 2,  // the lens on the viewer's left, skin pixels on the 8x8 face; the other mirrors it
+    color: '#5fb8b2',
+    tint: 0.6,               // how strongly the glass covers the skin's own pixels
+    shine: 1.0,
+    glintEvery: 5,           // seconds, 0 = no glints
   },
   nametag: {
     enabled: false,
