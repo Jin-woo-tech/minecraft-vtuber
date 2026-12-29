@@ -50,6 +50,7 @@ export function buildGui(app) {
   fModel.add(s.model, 'shading', { 'Lit': 'lit', 'Unlit (flat colours)': 'unlit' }).name('Shading').onChange(rebuild);
   fModel.add(s.model, 'roughness', 0, 1, 0.01).name('Surface roughness').onChange(rebuild);
   fModel.add(s.model, 'showLegs').name('Show legs').onChange(rebuild);
+  fModel.add(s.model, 'body', { 'Same as the skin': 'skin', 'Steve (normal arms)': 'steve', 'Alex (slim arms)': 'alex' }).name('Body type').onChange(rebuild);
   fModel.add(s.model, 'elbows').name('Bendable elbows').onChange(rebuild);
   fModel.add(s.model, 'elbowRow', 1, 10, 1).name('Elbow joint row (0 = shoulder)').onChange(rebuild);
   fModel.add(s.model, 'hair').name('Hair motion (head outer layer)').onChange(rebuild);

@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { composeState, skinTone } from './faces.js';
 import { Nametag } from './nametag.js';
 import { FaceRig, rigInput, mouthRow } from './facerig.js';
+import { fitArms } from './bodytype.js';
 
 /**
  * The six faces of a Minecraft "box UV" part of size W×H×D texels.
@@ -236,7 +237,9 @@ export class Avatar {
     const m = settings.model;
     this.skin = skin;
     this.settings = settings;
-    this.slim = settings.skin.arms === 'auto' ? skin.slim : settings.skin.arms === 'slim';
+    const painted = settings.skin.arms === 'auto' ? skin.slim : settings.skin.arms === 'slim';   // how the skin's arms are painted
+    this.slim = m.body === 'skin' ? painted : m.body === 'alex';
+    const armSkin = fitArms(skin, painted, this.slim);
     const defs = partDefs(this.slim);
     const aw = this.slim ? 3 : 4;
     this.groups.rightArm.position.set(-4 - aw / 2, 10, 0);
@@ -257,7 +260,7 @@ export class Avatar {
       const isArm = name === 'leftArm' || name === 'rightArm';
       const jointed = isArm && m.elbows;
       const geo = name === 'head' ? new THREE.BufferGeometry()
-        : buildPart(def, skin, this.opts);
+        : buildPart(def, isArm ? armSkin : skin, this.opts);
       let mesh;
       if (jointed) {
         addElbowSkin(geo, splitY);
