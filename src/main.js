@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { Stage, CAMERA_PRESETS, headTurn, anchorView, placeView } from './scene.js';
 import { Avatar } from './model.js';
 import { FaceTracker, PoseFilter } from './tracking.js';
-import { defaultSkin, skinFromFile, storeSkin, storedSkin, clearStoredSkin } from './skin.js';
+import { defaultSkin, skinFromFile, storeSkin, storedSkin, clearStoredSkin, skinId } from './skin.js';
+import { changeGlassSkin } from './glass.js';
 import { loadSettings, saveSettings, mergeImported, DEFAULTS } from './settings.js';
 import { createCloud } from './cloud.js';
 import { CloudLink } from './relay.js';
@@ -519,6 +520,7 @@ class App {
 
   // ---------------------------------------------------------------- skins
   setSkin(skin, label) {
+    this.swapGlass(skin);
     this.skin = skin;
     // The default design only fits the default skin: loading another one turns it off, unless the design was edited.
     const rig = this.settings.face.rig;
@@ -530,6 +532,11 @@ class App {
     this.save();
     this.toast(`${label} loaded${skin.slim ? ' (slim arms detected)' : ''}${regenerated ? '' : '. Your painted faces were kept'}`);
     this.blinkTip();
+  }
+  /** The glass is fitted to one skin: call before changing to another. */
+  swapGlass(skin) {
+    changeGlassSkin(this.settings.glass, this.skin && skinId(this.skin), skinId(skin));
+    this.glassCtrls?.forEach((c) => c.updateDisplay());
   }
   /** After a skin change, a corner tip: the blink face is guessed from the skin and may not fit it. */
   blinkTip() {
@@ -600,7 +607,7 @@ class App {
   async loadSkinFile(file) {
     try { this.setSkin(await skinFromFile(file), file.name); } catch (e) { this.toast(e.message, true); }
   }
-  async resetSkin() { clearStoredSkin(); this.skin = await defaultSkin(); this.regenerateFaces(); this.fitDefaultFace(); this.rebuildModel(); this.save(); this.toast('Using the default skin'); this.blinkTip(); }
+  async resetSkin() { clearStoredSkin(); const skin = await defaultSkin(); this.swapGlass(skin); this.skin = skin; this.regenerateFaces(); this.fitDefaultFace(); this.rebuildModel(); this.save(); this.toast('Using the default skin'); this.blinkTip(); }
 
   // ---------------------------------------------------------------- webcam
   async toggleCamera() { if (this.tracker.running) this.stopCamera(); else this.startCamera(); }

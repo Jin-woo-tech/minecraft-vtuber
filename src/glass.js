@@ -19,6 +19,13 @@ export function glintAt(t, every) {
   return p >= 0 && p <= 1 ? p : -1;
 }
 
+/** Lenses are fitted to one skin, so each skin keeps its own: remember the old skin's, bring back the new one's, or none. */
+export function changeGlassSkin(glass, from, to) {
+  const { skins: old, ...look } = glass, skins = { ...old };
+  if (from) { delete skins[from]; if (look.show) skins[from] = look; }
+  Object.assign(glass, skins[to] || { show: false }, { skins });
+}
+
 const vertexShader = `
 varying vec2 vUv;
 varying float vTurn;

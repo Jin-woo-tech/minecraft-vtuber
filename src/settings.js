@@ -120,6 +120,7 @@ export const DEFAULTS = () => ({
     tint: 0.6,               // how strongly the glass covers the skin's own pixels
     shine: 1.0,
     glintEvery: 5,           // seconds, 0 = no glints
+    skins: {},               // skin id -> these settings, for other skins that have glass
   },
   nametag: {
     enabled: false,

@@ -73,6 +73,7 @@ export function buildGui(app) {
   fGlass.add(s.glass, 'y', 0, 7, 0.5).name('Lens up / down').onChange(save);
   fGlass.add(s.glass, 'w', 0.5, 4, 0.5).name('Lens width').onChange(save);
   fGlass.add(s.glass, 'h', 0.5, 4, 0.5).name('Lens height').onChange(save);
+  app.glassCtrls = fGlass.controllers;
 
   // ---- Nametag
   const fTag = gui.addFolder('Nametag');
