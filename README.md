@@ -74,6 +74,12 @@ Pull or download the new version, run `npm install` again, then restart. Your se
   the pose stops a moment after you put your hand down. It loads one more tracking model, so it's off by default, and
   *Performance → Hand signs run* sets how often it looks (less often is lighter). With arm tracking on, it only looks
   while a wrist is in the picture.
+- **Cute faces:** press **Q** heart eyes, **W** pink cheeks, **E** happy eyes, **R** big laugh or **T** shocked; press the
+  same key again for your normal face. They work together with poses and show in OBS. They use the places and colours from
+  the face designer. Change the keys in *Keybinds*.
+  *Cute faces → Follow my face* (off by default) turns them on from your own face: a big smile (happy), a smile with an open mouth
+  (laugh), raised eyebrows with an open mouth (shocked), or a smile with your head tilted (pink cheeks). The heart pose brings heart
+  eyes. Calibrate first; *Follow sensitivity* sets how small an expression is enough. A key you press wins.
 - **Faces:** *Expressions → Open face editor* paints the face for *Normal*, *Eyes closed*, *Talking* and *Loud*.
 - **Face designer:** *Expressions → Open face designer* builds a Story Mode-style face from separate parts: eyes, pupils
   that follow where you look, a closed eye, eyebrows that rise and lower with yours, and a mouth that smiles, frowns and
@@ -89,14 +95,19 @@ Pull or download the new version, run `npm install` again, then restart. Your se
 - **Nametag:** *Nametag → Show nametag* puts a Minecraft-style name above the head ("Player" until you type a *Name*).
   *Attach mode* makes it face the camera, turn with the head, or sit fixed on the head in 3D. *Text sharpness* only changes
   how crisp the text is; use *Size* to make it bigger.
-- **Hair motion:** *Model → Hair motion* (on by default) lets the head's outer layer hang from the top of the head and trail a little
-  behind when you turn or nod. *Hair motion amount* sets how far.
-- **Clothes motion:** *Model → Clothes motion* (off by default) lets the jacket and sleeves (the body's and arms' outer layers) trail a
-  little when you lean, turn or move your arms. Clothes painted on the base layer don't move. *Clothes motion amount* sets how far.
+- **Body type:** *Model → Body type* gives any skin Steve's normal (4px) or Alex's slim (3px) arms, like in Minecraft. A skin painted for
+  the other type is refitted. (*Skin → Arm width* is how the skin itself is painted, if it's detected wrong.)
+- **Hair motion:** *Hair & clothes motion → Hair motion* (on by default) lets the head's outer layer hang from the top of the head and trail a little
+  behind when you turn or nod. *Hair amount* sets how far.
+- **Clothes motion:** *Hair & clothes motion → Clothes motion* (off by default) lets the jacket and sleeves (the body's and arms' outer layers) trail a
+  little when you lean, turn or move your arms. Clothes painted on the base layer don't move. *Clothes amount* sets how far.
 - **Glass lenses:** *Glass lenses* (off by default) puts tinted glass over goggles or glasses painted on the face, with a shine that
   slides across as you turn and a glint now and then. Move and resize the lens to fit your skin; the other one mirrors it.
+  Each skin keeps its own glass, so a new skin starts without it. (Faces you design or paint stay with their skin the same way.)
 - **Background:** upload an image or a looping video, or use a colour or green screen.
 - **Settings search:** type in the search box at the top of the panel to find a setting.
+- **Keybinds:** in *Keybinds*, click an action and press its new key (a letter, a number, or F1 to F10 except F5). **Esc** cancels,
+  **Backspace** removes the key, and *Reset all keybinds* brings the defaults back.
 - **H** hides all UI. Drag to orbit, scroll to zoom, right-drag to pan.
 
 ## Getting the model into your stream or call

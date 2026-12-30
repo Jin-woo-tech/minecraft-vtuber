@@ -1,11 +1,15 @@
 // Settings panel (lil-gui). Every change writes into app.settings and calls back into the app.
 import GUI from 'lil-gui';
 import { POSES } from './poses.js';
+import { MOODS } from './moods.js';
+import { keyActions, setKey, resetKeys } from './keys.js';
+
+const KEY_GROUPS = { pose: 'Pose keys', mood: 'Cute face keys' };
 
 export function buildGui(app) {
   const s = app.settings;
   const touch = matchMedia('(hover: none) and (pointer: coarse)').matches;
-  const gui = new GUI({ title: touch ? 'MC Skin VTuber Studio' : 'MC Skin VTuber Studio  ·  H to hide', width: 320 });
+  const gui = new GUI({ title: 'MC Skin VTuber Studio', width: 320 });
   // Small screens: start with the panel collapsed (tap its title to open). Rebuilds keep its state.
   if (!app.gui && matchMedia('(max-width: 600px)').matches) gui.close();
   const rebuild = () => { app.rebuildModel(); app.save(); };
@@ -50,13 +54,17 @@ export function buildGui(app) {
   fModel.add(s.model, 'shading', { 'Lit': 'lit', 'Unlit (flat colours)': 'unlit' }).name('Shading').onChange(rebuild);
   fModel.add(s.model, 'roughness', 0, 1, 0.01).name('Surface roughness').onChange(rebuild);
   fModel.add(s.model, 'showLegs').name('Show legs').onChange(rebuild);
+  fModel.add(s.model, 'body', { 'Same as the skin': 'skin', 'Steve (normal arms)': 'steve', 'Alex (slim arms)': 'alex' }).name('Body type').onChange(rebuild);
   fModel.add(s.model, 'elbows').name('Bendable elbows').onChange(rebuild);
   fModel.add(s.model, 'elbowRow', 1, 10, 1).name('Elbow joint row (0 = shoulder)').onChange(rebuild);
-  fModel.add(s.model, 'hair').name('Hair motion (head outer layer)').onChange(rebuild);
-  fModel.add(s.model, 'hairAmount', 0, 3, 0.05).name('Hair motion amount').onChange(save);
-  fModel.add(s.model, 'cloth').name('Clothes motion (jacket, sleeves)').onChange(rebuild);
-  fModel.add(s.model, 'clothAmount', 0, 2, 0.05).name('Clothes motion amount').onChange(save);
   fModel.add(s.model, 'scale', 0.3, 3, 0.01).name('Model scale').onChange(rebuild);
+
+  // ---- Hair & clothes motion
+  const fMotion = gui.addFolder('Hair & clothes motion');
+  fMotion.add(s.model, 'hair').name('Hair motion (head outer layer)').onChange(rebuild);
+  fMotion.add(s.model, 'hairAmount', 0, 3, 0.05).name('Hair amount').onChange(save);
+  fMotion.add(s.model, 'cloth').name('Clothes motion (jacket, sleeves)').onChange(rebuild);
+  fMotion.add(s.model, 'clothAmount', 0, 2, 0.05).name('Clothes amount').onChange(save);
 
   // ---- Faces
   const fFace = gui.addFolder('Expressions (faces)');
@@ -75,6 +83,7 @@ export function buildGui(app) {
   fGlass.add(s.glass, 'y', 0, 7, 0.5).name('Lens up / down').onChange(save);
   fGlass.add(s.glass, 'w', 0.5, 4, 0.5).name('Lens width').onChange(save);
   fGlass.add(s.glass, 'h', 0.5, 4, 0.5).name('Lens height').onChange(save);
+  app.glassCtrls = fGlass.controllers;
 
   // ---- Nametag
   const fTag = gui.addFolder('Nametag');
@@ -145,21 +154,72 @@ export function buildGui(app) {
 
   // ---- Preset poses
   const fPoses = gui.addFolder('Preset poses');
-  const poseButtons = POSES.map((p) => fPoses.add({ go: () => app.togglePose(p.id) }, 'go'));
-  app.updatePoseButtons = () => poseButtons.forEach((c, i) => {
-    const p = POSES[i], key = s.poses.keys[p.id];
-    c.name(`${app.poses.active === p.id ? 'Stop: ' : ''}${p.label}${key ? `  [${key.toUpperCase()}]` : ''}`);
-  });
+  app.updatePoseButtons = toggleList(fPoses, POSES, s.poses.keys, (id) => app.togglePose(id), () => app.poses.active);
   fPoses.add(s.poses, 'signs').name('Hand signs: 👍 ✌️ 🤟 👋').onChange(() => { save(); app.applySigns(); });
-  const fKeys = fPoses.addFolder('Change keys (H and C are taken)');
-  for (const p of POSES) {
-    const ctrl = fKeys.add(s.poses.keys, p.id).name(p.label).onFinishChange((v) => {
-      let k = String(v ?? '').trim().slice(-1).toLowerCase();
-      if (k === 'h' || k === 'c') { app.toast(`${k.toUpperCase()} is already used (H hides the panel, C calibrates)`, true); k = ''; }
-      s.poses.keys[p.id] = k;
-      ctrl.updateDisplay(); app.updatePoseButtons(); save();
+
+  // ---- Cute faces
+  const fMoods = gui.addFolder('Cute faces');
+  app.updateMoodButtons = toggleList(fMoods, MOODS, s.moods.keys, (id) => app.toggleMood(id), () => app.mood);
+  fMoods.add(s.moods, 'auto').name('Follow my face').onChange(save);
+  fMoods.add(s.moods, 'sensitivity', 0.5, 2, 0.05).name('Follow sensitivity').onChange(save);
+
+  /** A button per pose or face, showing its key and whether it's on. Returns what refreshes them. */
+  function toggleList(folder, list, keys, toggle, active) {
+    const buttons = list.map((p) => folder.add({ go: () => toggle(p.id) }, 'go'));
+    return () => buttons.forEach((c, i) => {
+      const p = list[i], key = keys[p.id];
+      c.name(`${active() === p.id ? 'Stop: ' : ''}${p.label}${key ? `  [${key.toUpperCase()}]` : ''}`);
     });
   }
+
+  // ---- Keybinds
+  const fKeys = gui.addFolder('Keybinds');
+  app.stopKeyListen?.();   // the panel was rebuilt while waiting for a key
+  const keyRows = keyActions(s).map((a) => {
+    const folder = a.type === 'app' ? fKeys : (fKeys.folders.find((f) => f._title === KEY_GROUPS[a.type]) || fKeys.addFolder(KEY_GROUPS[a.type]));
+    return { a, ctrl: folder.add({ go: () => listen(a) }, 'go') };
+  });
+  fKeys.add({ go: () => { app.stopKeyListen?.(); resetKeys(s); keysChanged(); app.toast('Keybinds are back to the defaults'); } }, 'go').name('Reset all keybinds');
+  let waiting = null;
+  function keysChanged() { showKeys(); app.updatePoseButtons(); app.updateMoodButtons(); save(); }
+  function showKeys() {
+    for (const { a, ctrl } of keyRows) {
+      const k = a.keys[a.id];
+      ctrl.name(waiting === a ? `${a.label}:  press a key…` : `${a.label}  [${k ? k.toUpperCase() : 'none'}]`);
+    }
+    if (!touch) gui.title(`MC Skin VTuber Studio  ·  ${s.keys.hide.toUpperCase()} to hide`);
+    app.showKeyHints();
+  }
+  /** Wait for the next key press and give it to this action. Esc or a click cancels, Backspace removes the key. */
+  function listen(a) {
+    const again = waiting === a;
+    app.stopKeyListen?.();
+    if (again) return;
+    waiting = a;
+    const onKey = (e) => {
+      e.preventDefault(); e.stopImmediatePropagation();
+      if (e.repeat || ['Shift', 'Control', 'Alt', 'AltGraph', 'Meta', 'CapsLock'].includes(e.key)) return;
+      if (e.key === 'Escape') return stop();
+      const wrong = setKey(s, a, e.key === 'Backspace' || e.key === 'Delete' ? '' : e.key);
+      if (wrong) return app.toast(wrong, true);   // keep waiting for another key
+      stop(); keysChanged();
+    };
+    const onDown = (e) => { if (!fKeys.domElement.contains(e.target)) stop(); };
+    const stop = (app.stopKeyListen = () => {
+      window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('pointerdown', onDown, true);
+      window.removeEventListener('blur', stop);
+      waiting = null; app.stopKeyListen = null;
+      showKeys();
+    });
+    window.addEventListener('keydown', onKey, true);
+    window.addEventListener('pointerdown', onDown, true);
+    window.addEventListener('blur', stop);
+    showKeys();
+    app.toast(`Press the new key for "${a.label}". Esc cancels${a.required ? '' : ', Backspace removes the key'}`);
+  }
+  showKeys();
+  app.updateMoodButtons();
   app.updatePoseButtons();
 
   // ---- Animation

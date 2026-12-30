@@ -4,8 +4,10 @@
 import * as THREE from 'three';
 import { composeState, skinTone } from './faces.js';
 import { Nametag } from './nametag.js';
-import { FaceRig, rigInput, mouthRow } from './facerig.js';
+import { FaceRig, rigInput, mouthRow, rigEdits } from './facerig.js';
+import { MoodFace } from './moods.js';
 import { Lenses } from './glass.js';
+import { fitArms } from './bodytype.js';
 import { Sway, swayTarget, HAIR, JACKET, SLEEVE } from './sway.js';
 
 /**
@@ -261,6 +263,7 @@ export class Avatar {
     // Sits in world space (added to the scene by the host), positioned each frame from the head pivot.
     this.nametag = new Nametag();
     this.faceRig = new FaceRig();
+    this.moodFace = new MoodFace();
     g.head.add(this.faceRig.mesh);
     this.lenses = new Lenses();
     g.head.add(this.lenses.group);
@@ -270,7 +273,9 @@ export class Avatar {
     const m = settings.model;
     this.skin = skin;
     this.settings = settings;
-    this.slim = settings.skin.arms === 'auto' ? skin.slim : settings.skin.arms === 'slim';
+    const painted = settings.skin.arms === 'auto' ? skin.slim : settings.skin.arms === 'slim';   // how the skin's arms are painted
+    this.slim = m.body === 'skin' ? painted : m.body === 'alex';
+    const armSkin = fitArms(skin, painted, this.slim);
     const defs = partDefs(this.slim);
     const aw = this.slim ? 3 : 4;
     this.groups.rightArm.position.set(-4 - aw / 2, 10, 0);
@@ -292,7 +297,7 @@ export class Avatar {
       const isArm = name === 'leftArm' || name === 'rightArm';
       const jointed = isArm && (m.elbows || m.cloth);
       const geo = name === 'head' ? new THREE.BufferGeometry()
-        : buildPart(def, skin, { ...this.opts, lined: m.cloth && m.showOuter && (isArm || name === 'body') });
+        : buildPart(def, isArm ? armSkin : skin, { ...this.opts, lined: m.cloth && m.showOuter && (isArm || name === 'body') });
       let mesh;
       if (jointed) {
         const split = m.elbows ? splitY : -ARM_LENGTH;   // elbows off: the joint is below the hand
@@ -465,13 +470,13 @@ export class Avatar {
     if (this.hairBones) this.updateHair(t, settings.model.hairAmount, a.idleSway);
     if (settings.model.cloth) this.updateClothes(t, settings.model.clothAmount, a.idleSway);
     // The designed face takes over the eyes and mouth, over the skin with its Default face (not the Normal one).
-    const rig = settings.face.rig;
+    const { rig, input } = this.moodFace.update(settings.face.rig, rigInput(pose), pose.mood, t, rigEdits.n);
     const noMouth = !!settings.audio?.mouthOff;   // Disable mouth: the skin's own mouth, nothing drawn over it
     g.cape.visible = settings.cape.show;
     this.updateCape(t, settings);
 
     this.lenses.update(t, settings.glass);
-    this.faceRig.update(rig, rigInput(pose), this.tone, settings.model, noMouth);
+    this.faceRig.update(rig, input, this.tone, settings.model, noMouth);
     const eyes = !!rig?.useEyes, mouth = !!rig?.useMouth && !noMouth;
     this.setFace({ eyeR: !eyes && pose.blinkR, eyeL: !eyes && pose.blinkL, mouth: mouth ? 0 : pose.mouthLevel, designedEyes: eyes, designedMouth: mouth });
   }

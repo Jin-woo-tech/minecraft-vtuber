@@ -6,7 +6,7 @@ import { defaultSkin, skinFromFile, storeSkin, storedSkin, clearStoredSkin } fro
 import { loadSettings, saveSettings, mergeImported, DEFAULTS } from './settings.js';
 import { createCloud } from './cloud.js';
 import { CloudLink } from './relay.js';
-import { isDefaultRig } from './facerig.js';
+import { changeFaceSkin } from './facerig.js';
 import { buildGui } from './ui.js';
 import { Mic, MouthGate, FaceMouthGate } from './audio.js';
 import { FaceEditor } from './editor.js';
@@ -15,6 +15,10 @@ import { autoPatches, defaultSkinPatches } from './faces.js';
 import { drawOverlay, drawBody } from './overlay.js';
 import { ArmFilter } from './arms.js';
 import { PosePlayer, POSES } from './poses.js';
+import { MOODS } from './moods.js';
+import { actionFor } from './keys.js';
+import { skinId, changeGlassSkin } from './glass.js';
+import { MoodWatcher } from './moodwatch.js';
 import { SignWatcher } from './signs.js';
 import { Background, loadBackgroundFile, saveBackgroundFile } from './background.js';
 import { fetchState, fetchBackground, uploadBackground, deleteBackground, Link, packPose } from './sync.js';
@@ -84,6 +88,8 @@ class App {
     this.armFilter = new ArmFilter();
     this.poses = new PosePlayer();
     this.signWatch = new SignWatcher();
+    this.mood = '';           // the cute face a key turned on (moods.js)
+    this.moodWatch = new MoodWatcher();
     this.signPose = null;     // the pose a hand sign turned on
     this.handSeq = 0;
     this.mic = new Mic();
@@ -337,6 +343,7 @@ class App {
     const fresh = this.freshTrack;
     this.freshTrack = false;
     let pose = this.filter.update(this.tracker.running ? this.tracker.raw : null, this.settings, dt, now, this.tracker.seq);
+    const mood = this.moodNow(pose, now);
     pose.arms = this.armFilter.update(this.tracker.running ? this.tracker.poseImage : null, this.tracker.poseWorld, this.settings, dt);
     if (this.tracker.running) {
       const seen = !!this.tracker.raw;
@@ -352,6 +359,7 @@ class App {
     pose = this.poses.apply(pose, this.settings, dt, now / 1000);
     if (this.settings.audio.mouthOff) pose = { ...pose, mouthLevel: 0, talk: 0 };   // poses can open it too
     const forced = this.editor.previewState();
+    if (mood && !forced && !this.studio.open) pose = { ...pose, mood };   // the face editors show the plain face
     if (forced) pose = { ...pose, blinkR: forced.eyeR, blinkL: forced.eyeL, mouthLevel: forced.mouth, talk: 0 };
     pose = this.studio.apply(pose);   // the Face designer's test sliders, while it's open
     // Stream the pose to OBS overlays (at most ~60 times a second).
@@ -393,7 +401,7 @@ class App {
       // Relayed poses arrive a few times a second: ease towards them instead of jumping.
       const k = r.relayed ? 1 - Math.exp(-dt / 0.09) : 1;
       for (const key of ['headYaw', 'headPitch', 'headRoll', 'lean', 'talk']) p[key] += ((r[key] || 0) - p[key]) * k;
-      for (const key of ['blinkL', 'blinkR', 'mouthLevel']) p[key] = r[key];
+      for (const key of ['blinkL', 'blinkR', 'mouthLevel', 'mood']) p[key] = r[key];
       for (const key in r.expr) p.expr[key] = (p.expr[key] || 0) + (r.expr[key] - (p.expr[key] || 0)) * k;
       for (const side of ['left', 'right']) {
         const src = r.arms?.[side], dst = p.arms[side];
@@ -528,17 +536,24 @@ class App {
 
   // ---------------------------------------------------------------- skins
   setSkin(skin, label) {
-    this.skin = skin;
-    // The default design only fits the default skin: loading another one turns it off, unless the design was edited.
-    const rig = this.settings.face.rig;
-    if (!this.isDefaultSkin(skin) && isDefaultRig(rig)) { rig.useEyes = rig.useMouth = false; this.rigCtrls?.forEach((c) => c.updateDisplay()); }
     storeSkin(skin.dataURL);
-    const regenerated = this.regenerateFaces();
+    const back = this.swapSkin(skin);
+    this.toast(`${label} loaded${skin.slim ? ' (slim arms detected)' : ''}${back ? '. Its face is back too' : ''}`);
+    if (back) $('blink-tip').classList.remove('show'); else this.blinkTip();
+  }
+  /** Change the skin. Its face and glass are made for it, so they change along. Returns whether it had a face from before. */
+  swapSkin(skin) {
+    const from = this.skin && skinId(this.skin), to = skinId(skin);
+    changeGlassSkin(this.settings.glass, from, to);
+    const back = changeFaceSkin(this.settings.face, from, to, this.isDefaultSkin(skin));
+    this.skin = skin;
+    if (!back) this.regenerateFaces(true);
     this.fitDefaultFace();
     this.rebuildModel();
+    this.studio?.refresh();
+    for (const c of [...(this.rigCtrls || []), ...(this.glassCtrls || [])]) c.updateDisplay();
     this.save();
-    this.toast(`${label} loaded${skin.slim ? ' (slim arms detected)' : ''}${regenerated ? '' : '. Your painted faces were kept'}`);
-    this.blinkTip();
+    return back;
   }
   /** After a skin change, a corner tip: the blink face is guessed from the skin and may not fit it. */
   blinkTip() {
@@ -609,7 +624,7 @@ class App {
   async loadSkinFile(file) {
     try { this.setSkin(await skinFromFile(file), file.name); } catch (e) { this.toast(e.message, true); }
   }
-  async resetSkin() { clearStoredSkin(); this.skin = await defaultSkin(); this.regenerateFaces(); this.fitDefaultFace(); this.rebuildModel(); this.save(); this.toast('Using the default skin'); this.blinkTip(); }
+  async resetSkin() { clearStoredSkin(); const back = this.swapSkin(await defaultSkin()); this.toast('Using the default skin'); if (!back) this.blinkTip(); }
 
   // ---------------------------------------------------------------- webcam
   async toggleCamera() { if (this.tracker.running) this.stopCamera(); else this.startCamera(); }
@@ -906,8 +921,9 @@ class App {
     tip.querySelector('.open').addEventListener('click', () => { tip.classList.remove('show'); this.studio.toggle(true); });
     // Touch screens (no keys): the Poses button opens a row of pose buttons, which stay usable with the GUI hidden.
     const list = $('pose-list');
-    list.innerHTML = POSES.map((p) => `<button type="button" data-pose="${p.id}" aria-pressed="false" title="${p.label}">${p.short}</button>`).join('');
-    list.addEventListener('click', (e) => { const id = e.target.closest('[data-pose]')?.dataset.pose; if (id) this.togglePose(id); });
+    list.innerHTML = POSES.map((p) => `<button type="button" data-pose="${p.id}" aria-pressed="false" title="${p.label}">${p.short}</button>`).join('')
+      + MOODS.map((m) => `<button type="button" data-mood="${m.id}" aria-pressed="false" title="${m.label}">${m.short}</button>`).join('');
+    list.addEventListener('click', (e) => { const d = e.target.closest('button')?.dataset; if (d?.pose) this.togglePose(d.pose); if (d?.mood) this.toggleMood(d.mood); });
     $('poses-btn').addEventListener('click', () => {
       list.hidden = !list.hidden;
       $('poses-btn').setAttribute('aria-expanded', String(!list.hidden));
@@ -929,23 +945,49 @@ class App {
       if (f) this.loadImageFile(f);
     });
     window.addEventListener('keydown', (e) => {
-      if (e.target.tagName === 'INPUT') return;
-      if (e.key === 'h' || e.key === 'H') this.toggleUi();
-      if (e.key === 'c' || e.key === 'C') this.calibrate();
+      if (this.stopKeyListen || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;   // Keybinds is waiting for a key, or you're typing
       if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
-      const pose = POSES.find((p) => this.settings.poses.keys[p.id] && this.settings.poses.keys[p.id] === e.key.toLowerCase());
-      if (pose) this.togglePose(pose.id);
-    });
+      const a = actionFor(this.settings, e.key);
+      if (!a) return;
+      e.preventDefault();   // F keys also do something in the browser
+      if (a.type === 'pose') this.togglePose(a.id);
+      else if (a.type === 'mood') this.toggleMood(a.id);
+      else if (a.id === 'hide') this.toggleUi();
+      else this.calibrate();
+    }, true);   // capture: the settings panel keeps key presses to itself after you click in it
   }
   /** Preset poses: a key or the panel button turns one on; again (or another pose) turns it off. */
   togglePose(id) {
     this.poses.toggle(id);
     this.updatePoseButtons?.();
+    this.markPoseBar();
+  }
+  /** Cute faces: like poses, and both can be on together. */
+  toggleMood(id) {
+    this.mood = this.mood === id ? '' : id;
+    this.updateMoodButtons?.();
+    this.markPoseBar();
+  }
+  /** The cute face to show: the one a key turned on, else (Follow my face) heart eyes with the heart pose, or the one matching your face. */
+  moodNow(pose, now) {
+    const m = this.settings.moods;
+    if (!m.auto) { this.moodWatch.reset(); return this.mood; }
+    const raw = this.tracker.running ? this.tracker.raw : null, e = pose.expr;
+    const own = this.moodWatch.update(raw && { smile: e.smile, brow: (e.browL + e.browR) / 2, jaw: raw.jaw, tilt: pose.headRoll }, m.sensitivity, now / 1000);
+    return this.mood || (this.poses.active === 'heart' ? 'heart' : own);
+  }
+  markPoseBar() {
     for (const b of $('pose-list').children) {
-      const on = b.dataset.pose === this.poses.active;
+      const on = b.dataset.pose ? b.dataset.pose === this.poses.active : b.dataset.mood === this.mood;
       b.classList.toggle('on', on);
       b.setAttribute('aria-pressed', String(on));
     }
+  }
+  /** The current keys in the tooltips of the on-screen buttons. */
+  showKeyHints() {
+    const { hide, calibrate } = this.settings.keys;
+    $('ui-toggle').title = `Hide / show controls (${hide.toUpperCase()})`;
+    $('btn-cal').title = `Look straight at the camera, then press.${calibrate ? ` Keyboard: ${calibrate.toUpperCase()}` : ''}`;
   }
   /** Hide / show all controls (H, or the Hide GUI button on touch screens). */
   toggleUi() {
