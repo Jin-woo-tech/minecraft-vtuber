@@ -15,7 +15,7 @@ import { autoPatches, defaultSkinPatches } from './faces.js';
 import { drawOverlay, drawBody } from './overlay.js';
 import { ArmFilter } from './arms.js';
 import { PosePlayer, POSES } from './poses.js';
-import { SignWatcher } from './signs.js';
+import { SignWatcher, signPose } from './signs.js';
 import { Background, loadBackgroundFile, saveBackgroundFile } from './background.js';
 import { fetchState, fetchBackground, uploadBackground, deleteBackground, Link, packPose } from './sync.js';
 import { skinFromDataURL } from './skin.js';
@@ -810,13 +810,13 @@ class App {
     }
   }
 
-  /** Hand signs: the pose for the sign you show is on while you show it. A pose a key turned on is left alone. */
+  /** Hand signs: the pose for the sign you show is on while you show it. Then the pose a key had turned on comes back. */
   followSigns(id) {
     if (id === this.signPose) return;
-    const prev = this.signPose;
+    const { active } = this.poses, { want, before } = signPose(active, this.signPose, id, this.poseBeforeSign);
     this.signPose = id;
-    if (id) { if (this.poses.active !== id) this.togglePose(id); }
-    else if (prev && this.poses.active === prev) this.togglePose(prev);
+    this.poseBeforeSign = before;
+    if (want !== active) this.togglePose(want || active);
   }
 
   drawPreview(pose) {

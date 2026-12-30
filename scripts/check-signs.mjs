@@ -8,7 +8,7 @@ async function load(name) {
   fs.copyFileSync(new URL(`../src/${name}.js`, import.meta.url), copy);
   return import(copy).finally(() => fs.rmSync(copy));
 }
-const { SignWatcher, SIGN_POSES, WAVE_POSE, countTurns } = await load('signs');
+const { SignWatcher, SIGN_POSES, WAVE_POSE, countTurns, signPose } = await load('signs');
 const { POSES } = await load('poses');
 
 // Turns: direction changes after a big enough swing; small jitter isn't one.
@@ -51,4 +51,21 @@ assert.ok(run(new SignWatcher(), Array(15).fill([hand('Open_Palm')]), 0).every((
 w = new SignWatcher();
 run(w, Array(3).fill([hand('Thumb_Up')]), 0);
 assert.equal(w.update(null, 0.35), null);
+// What the signs do to the pose that's on. Each step is a sign (null = none) or { key: the pose a key leaves on }.
+const poseAfter = (active, ...steps) => {
+  let prev = null, before = null;
+  for (const s of steps) {
+    if (s?.key !== undefined) { active = s.key; continue; }
+    ({ want: active, before } = signPose(active, prev, s, before));
+    prev = s;
+  }
+  return active;
+};
+assert.equal(poseAfter(null, 'peace'), 'peace');
+assert.equal(poseAfter(null, 'peace', null), null, 'the pose goes off with the sign');
+assert.equal(poseAfter('peace', 'peace', null), 'peace', 'the same pose, turned on by a key, stays');
+assert.equal(poseAfter('cheer', 'peace', null), 'cheer', 'the pose a key turned on comes back');
+assert.equal(poseAfter('cheer', 'peace', 'heart', null), 'cheer', 'also after two signs');
+assert.equal(poseAfter(null, 'peace', { key: 'clap' }, null), 'clap', 'a key pressed during the sign wins');
+assert.equal(poseAfter('cheer', 'peace', { key: null }, null), null, 'turned off by a key during the sign: stays off');
 console.log('ok: hand signs');

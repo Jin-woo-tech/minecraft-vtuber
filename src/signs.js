@@ -26,6 +26,15 @@ export function countTurns(xs, swing) {
   return turns;
 }
 
+/**
+ * The pose to show when the sign you show changes from prev to id (null = no sign). active: the pose that's on.
+ * before: the pose a key had on when the signs began, which comes back after them. Returns { want, before }.
+ */
+export function signPose(active, prev, id, before) {
+  if (!prev || active !== prev) before = active;   // no sign yet, or a key changed the pose during it
+  return { want: id || (active === prev ? before : active), before };
+}
+
 export class SignWatcher {
   constructor() { this.reset(); }
 
