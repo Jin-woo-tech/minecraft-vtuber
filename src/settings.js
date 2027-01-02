@@ -39,7 +39,10 @@ export const DEFAULTS = () => ({
     elbowRow: 5,             // arm pixel row (0 = shoulder top) that stretches at the elbow
     hair: false,             // the head's outer layer trails head movement (new installs: on, main.js newInstallDefaults)
     hairAmount: 3.0,         // how far it trails
-    hairStill: {},           // head side -> n×n string of '0' moves / '1' keeps still: the hair editor (model.js hairStillAt)
+    hairStill: {},           // head side -> n×n string of '0' moves / '1' keeps still: the motion editor (model.js stillTest)
+    cloth: false,            // the jacket and sleeves (body and arm outer layers) trail the body and arms
+    clothAmount: 1.0,        // how far they trail
+    clothStill: {},          // 'body.front', 'leftArm.back'... -> cells like hairStill's: the parts of the clothes that keep still
   },
   cpm: {                     // a CPM model (cpm.js) worn instead of the skin. The file itself is kept beside the settings, like the skin.
     enabled: true,
@@ -222,6 +225,9 @@ function upgrade(saved) {
   s.model.hairStill = Object.fromEntries(Object.entries(still && typeof still === 'object' ? still : {}).filter(([k, v]) =>
     ['front', 'back', 'left', 'right', 'top', 'bottom'].includes(k) && typeof v === 'string' && /^[01]*$/.test(v)
     && v.length <= 128 * 128 && Math.round(Math.sqrt(v.length)) ** 2 === v.length && v.length > 0));
+  const clothes = s.model.clothStill;
+  s.model.clothStill = Object.fromEntries(Object.entries(clothes && typeof clothes === 'object' ? clothes : {}).filter(([k, v]) =>
+    /^(body|rightArm|leftArm)\.(front|back|left|right|top|bottom)$/.test(k) && typeof v === 'string' && /^[01]{1,16384}$/.test(v)));
   if (!['', 'Ctrl+Shift', 'Ctrl+Alt', 'Alt', 'plain'].includes(s.hotkeys?.otherApps)) s.hotkeys = DEFAULTS().hotkeys;
   for (const k of ['layers', 'off']) if (!s.cpm[k] || typeof s.cpm[k] !== 'object') s.cpm[k] = {};
   if (!Array.isArray(s.emotes.list)) s.emotes.list = DEFAULT_EMOTES().list;   // a broken settings file shouldn't break the keys

@@ -107,6 +107,9 @@ Pull or download the new version, run `npm install` again, then restart. Your se
   this screen only, and *Reset* puts a built-in one back. On touch screens they're in the *Poses* bar.
 - **Hair motion:** *Model → Hair motion* (on by default) lets the head's outer layer hang from the top of the head and trail a little
   behind when you turn or nod. *Hair motion amount* sets how far.
+- **Clothes motion:** *Model → Clothes motion* (off by default) lets the jacket and sleeves (the body's and arms' outer layers) trail a
+  little when you lean, turn or move your arms. *Clothes motion amount* sets how far. Something on the jacket that shouldn't move, or a whole
+  sleeve? Paint it red in *Choose which clothes move…*.
 - **Background:** upload an image or a looping video, or use a colour or green screen.
 - **Poses:** click a pose in the *Preset poses* grid, or press its hotkey (**1–8** by default).
 - **Hotkeys and Stream Deck:** under *Preset poses → Hotkeys* or *Emotes → Hotkeys*, click a box and press the new key or

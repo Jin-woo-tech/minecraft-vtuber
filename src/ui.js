@@ -113,7 +113,10 @@ export function buildGui(app) {
   fModel.add(s.model, 'hair').name(t('Hair motion (head outer layer)')).onChange(rebuild);
   fModel.add(s.model, 'hairAmount', 0, 3, 0.05).name(t('Hair motion amount')).onChange(save);
   // Which outer-layer pixels trail: e.g. glasses or a mask stay put while the hair swings.
-  fModel.add({ open: () => app.hairEditor.toggle(true) }, 'open').name(t('Choose which pixels move…'));
+  fModel.add({ open: () => app.hairEditor.show('head') }, 'open').name(t('Choose which pixels move…'));
+  fModel.add(s.model, 'cloth').name(t('Clothes motion (jacket, sleeves)')).onChange(rebuild);
+  fModel.add(s.model, 'clothAmount', 0, 2, 0.05).name(t('Clothes motion amount')).onChange(save);
+  fModel.add({ open: () => app.hairEditor.show('body') }, 'open').name(t('Choose which clothes move…'));
   fModel.add(s.model, 'scale', 0.3, 3, 0.01).name(t('Model scale')).onChange(rebuild);
 
   // ---- Faces
