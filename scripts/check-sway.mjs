@@ -47,4 +47,26 @@ for (const [name, cloth, rows] of [['jacket', JACKET, 12], ['sleeve', SLEEVE, 1]
   assert.ok(shift > 0.2, `${name} hardly moves`);
   assert.ok(shift < 0.8, `${name} moves too far: ${shift.toFixed(2)} px`);
 }
+
+// Painted cells: which outer-layer texels keep still. Only model.js's texture layout is needed: its other imports are stubbed out.
+const modelCopy = new URL('./.sway-model-check.mjs', import.meta.url);
+fs.writeFileSync(modelCopy, fs.readFileSync(new URL('../src/model.js', import.meta.url), 'utf8')
+  .replace(/^import \{ ([^}]+) \} from '\.\/[\w]+\.js';$/gm, (_, names) => `const ${names.split(',').map((n) => `${n.trim()} = null`).join(', ')};`));
+const { outerSides, stillTest } = await import(modelCopy).finally(() => fs.rmSync(modelCopy));
+const at = (len, i) => '0'.repeat(i) + '1' + '0'.repeat(len - i - 1);
+// The last column of the third row of the right sleeve's front, and the jacket's top left pixel, on a normal skin and an HD one.
+const model = { hairStill: { front: at(64, 9) }, clothStill: { 'rightArm.front': at(48, 11), 'body.front': at(8 * 12 * 4, 0) } };
+for (const s of [1, 2, 4]) {
+  const hits = (part, slim) => {
+    const f = outerSides(part, slim).front, test = stillTest(model, part, slim, s), out = [];
+    for (let y = 0; y < 64 * s; y++) for (let x = 0; x < 64 * s; x++) if (test(x, y)) out.push([x / s - f.x, y / s - f.y]);
+    return out;
+  };
+  assert.equal(hits('rightArm', false).length, s * s, 'one painted pixel on a classic arm');
+  assert.deepEqual(hits('rightArm', false)[0], [3, 2]);
+  assert.equal(hits('rightArm', true).length, 0, 'slim arms have no fourth column, and the paint must not slide to another pixel');
+  assert.equal(hits('leftArm', false).length, 0, 'the other sleeve is not painted');
+  assert.deepEqual(hits('head', false)[0], [1, 1], 'the hair editor still works');
+  if (s > 1) assert.equal(hits('body', false).length, s * s / 4, 'HD cells are half a skin pixel');
+}
 console.log('ok: hair and clothes motion');
