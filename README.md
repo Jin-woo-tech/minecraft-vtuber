@@ -36,15 +36,16 @@ Prefer an installed app? The same features ship as **MC Skin VTuber Studio** for
    git clone https://github.com/niam-n/minecraft-vtuber.git "Minecraft VTuber"
    cd "Minecraft VTuber"
    ```
-2. **Install** the libraries (three.js, MediaPipe and lil-gui go into `node_modules/`) and the tracking models (into `models/`):
+2. **Install** the libraries (three.js, MediaPipe, lil-gui and Mediabunny go into `node_modules/`) and the tracking models (into `models/`):
    ```
    npm install
    ```
-   On Windows you can skip this step, because `start.bat` runs it automatically every time it starts. Models already in
-   `models/` aren't downloaded again.
+   On Windows and Linux you can skip this step, because `start.bat` and `start.sh` run it automatically every time they
+   start. Models already in `models/` aren't downloaded again.
 
 ### Running it
 - **Windows:** double-click **`start.bat`**. It starts the server and opens the app in its own Chrome or Edge window. That window keeps running at full speed when a fullscreen game covers it (see *Fullscreen games* below). It uses its own browser profile, stored in `data/browser`, so the first time it asks again for camera and mic permission.
+- **Linux:** run **`./start.sh`** in a terminal. It does the same as `start.bat`: installs, starts the server and opens the app in its own Chrome, Chromium or Edge window, with its own profile in `data/browser` and the same full-speed flags. Ctrl+C stops the server; the window stays open. Another port: `PORT=9000 ./start.sh`.
 - **Any system:** run `npm start`, then open http://localhost:8417.
 
 Keep the terminal window open while you use the app, and press Ctrl+C in it to stop. The first time you start the webcam and microphone, the browser asks for permission. Click **Allow**.
@@ -64,9 +65,23 @@ Pull or download the new version, run `npm install` again, then restart. Your se
 
 ## Using it
 - **Skin:** drag a skin PNG onto the page or use *Upload skin PNG*. 64×64, legacy 64×32 and HD skins all work, and slim
-  arms are detected automatically. Transparent pixels show as holes, on both layers. Minecraft draws the inner layer solid, so
+  arms are detected automatically. Transparent pixels show as holes, on both layers, and
+  semi-transparent ones on the outer layer are see-through. Minecraft draws the inner layer solid, so
   if a skin gets holes it shouldn't have, turn off *Model → Transparent pixels*.
-- **Cape:** *Cape → Choose cape…* opens a menu of the official capes (Migrator, Vanilla, MINECON, Mojang and more) with previews and a search box. *Upload cape PNG…* uses your own: 64×32 (vanilla layout) and HD multiples, 46×22 (OptiFine) and 22×17 all work. *Hang angle* and *Swing* control how the cape sits and how much it swings when you turn. **The official cape list needs an internet connection**: capes are downloaded from Mojang's servers the first time you pick or preview them and cached in `data/capes/`, so ones you've used keep working offline. Offline, the menu still opens straight away and shows cached capes. **Uploaded capes work fully offline.** Dropping a 46×22 or 22×17 cape PNG onto the page works too; a 64×32 cape is the same size as an old-style skin, so use *Upload cape PNG…* for those.
+- **CPM models:** *CPM model → Upload CPM model…* (or drop the file on the page) wears a
+  [Customizable Player Models](https://github.com/tom5454/CustomPlayerModels) project instead of your skin. It takes the
+  editor's `.cpmproject` file, up to 2 MB, not `.cpmmodel` exports. Head and arm tracking, preset poses and OBS work the same;
+  the arms are one piece, without elbows. Its idle animations play by themselves, its blink follows your eyes, and its
+  gestures, poses and layers are buttons and sliders under *Animations*. *Designed face on this model* puts the face
+  from the face designer on the model's head, wrapped around its shape, in place of the model's own eyes and mouth (found by
+  their names: *Show / hide parts* hides any it misses). Armour, elytra, held items and the model's in-game size are ignored.
+- **Cape:** *Cape → Choose cape…* opens the cape menu. *Upload your own* takes a 64×32 (vanilla layout, plus HD multiples),
+  46×22 (OptiFine) or 22×17 PNG and works fully offline. **Load capes** is the only online feature: it downloads the
+  list of official capes (Migrator, Vanilla, MINECON, Mojang and more) from Mojang's servers and MineSkin's public list,
+  with previews and a search box. Capes are saved in `data/capes/`, so ones you've loaded keep working offline;
+  **Reload capes** (at the bottom of the menu) checks again. *Hang angle* and *Swing* control how the cape sits and how
+  much it swings when you turn. Dropping a 46×22 or 22×17 cape onto the page works too; a 64×32 cape is the same size
+  as an old-style skin, so use *Upload cape PNG…* for those.
 - **Tracking:** press **Start webcam**, look straight at the camera, then press **Calibrate** (or **C**).
 - **Faces:** *Expressions → Open face editor* paints the face for *Normal*, *Eyes closed*, *Talking* and *Loud*.
 - **Face designer:** *Expressions → Open face designer* builds a Story Mode-style face from separate parts: eyes, pupils
@@ -85,11 +100,39 @@ Pull or download the new version, run `npm install` again, then restart. Your se
 - **Nametag:** *Nametag → Show nametag* puts a Minecraft-style name above the head ("Player" until you type a *Name*).
   *Attach mode* makes it face the camera, turn with the head, or sit fixed on the head in 3D. *Text sharpness* only changes
   how crisp the text is; use *Size* to make it bigger.
+- **Emotes:** click one in the *Emotes* grid, or press its hotkey (**Q W E R T Y U I** by default), to pop a heart,
+  anger mark, sweat drop, question mark, exclamation mark, music note, zzz or sparkle up by your head, in OBS too. **+** at
+  the end of the grid (or *Open emote editor*) makes a new one; the editor also changes these, or uploads a PNG, on a grid
+  of up to 512×512 (*Grid*; scroll to zoom, middle-drag to move around). *Center* picks the point it's placed by and grows
+  from: a pixel, or between pixels (click near a corner). It also sets where each shows, its size, how many seconds it
+  lasts, how it appears (pop, float up, float down, fade, bounce) and whether it stacks with others; *Play* previews it on
+  this screen only, and *Reset* puts a built-in one back. On touch screens they're in the *Poses* bar.
 - **Hair motion:** *Model → Hair motion* (on by default) lets the head's outer layer hang from the top of the head and trail a little
   behind when you turn or nod. *Hair motion amount* sets how far.
+- **Clothes motion:** *Model → Clothes motion* (off by default) lets the jacket and sleeves (the body's and arms' outer layers) trail a
+  little when you lean, turn or move your arms. *Clothes motion amount* sets how far. Something on the jacket that shouldn't move, or a whole
+  sleeve? Paint it red in *Choose which clothes move…*.
 - **Background:** upload an image or a looping video, or use a colour or green screen.
-- **Settings search:** type in the search box at the top of the panel to find a setting.
+- **Poses:** click a pose in the *Preset poses* grid, or press its hotkey (**1–8** by default).
+- **Hotkeys and Stream Deck:** under *Preset poses → Hotkeys* or *Emotes → Hotkeys*, click a box and press the new key or
+  combo (or the Stream Deck button that sends it); Backspace clears it. Each hotkey does one thing: giving it to another
+  pose or emote moves it. They work while the page is focused; the MC Skin VTuber Studio app can also use
+  them while another app, like your game, is focused.
+- **Your own poses:** with the webcam on, click **+** at the end of the grid, then get into position: after the countdown
+  (*+ countdown*, 3 s by default) the app saves where your arms are as a new pose. Rename or delete it under *My poses*, and
+  give it a hotkey like the built-in ones.
+- **Recording:** **● Record** (or its hotkey, **Shift+R** by default; change it under *Recording*) records the avatar's motion,
+  the emotes you play (shown as markers on the timeline) and your mic if it's on; press again to stop.
+  **Timeline** opens a floating panel (drag its top bar to move it, its corner to resize it) with your recordings. Play
+  one back and it drives the avatar and the OBS overlay. Drag the ruler to scrub, drag on a track to select a range,
+  drag a clip to move it; *Split*, *Trim start/end* (at the playhead), *Delete selection* and *Undo* edit it; scroll
+  zooms, Shift+scroll pans. *Export* saves a video (WebM or MP4, with sound, at the window's size or the one picked next to it: 720p, 1080p,
+  1440p, 4K, vertical, square or custom; it plays through once in real time and
+  uses the scene's background, except an image background), the sound as WAV, or the motion as JSON, which
+  *Import JSON…* loads back. Recordings are kept on your computer.
 - **H** hides all UI. Drag to orbit, scroll to zoom, right-drag to pan.
+- **Settings search:** type in the search box at the top of the panel to find a setting.
+- **Language:** the menu at the top of the settings panel. It follows your system language until you pick one.
 
 ## Getting the model into your stream or call
 1. **OBS / Streamlabs Browser Source (recommended, transparent):** *Sources → + → Browser*, URL
@@ -108,14 +151,29 @@ own browser storage) gets them. Use *Save / load files* to export everything to 
 the MC Skin VTuber Studio app.
 
 ## Development
-`npm run check` runs the tests (poses, overlay relay, face tracking sides, follow camera).
+`npm run check` runs the tests (translations, poses, emotes, overlay relay, face tracking, capes, timeline, CPM models and more).
+
+### Translating
+The app's text is in English; the language menu is at the top of the settings panel. Each language is one file in
+`src/lang/` (Persian: `fa.json`), with the English on the left and the translation on the right:
+```
+"Start webcam": "روشن کردن وبکم",
+```
+- Fill in the right-hand side. An empty one shows the English, so a half-done file still works.
+- Keep `{name}`-style words as they are: the app puts a name or number there.
+- After changing any English text in the code, run `npm run lang`: it adds the new text to every language file and drops
+  text the app no longer uses. `npm run check` fails until the files are up to date.
+- A new language: add it to `LANGS` in `src/i18n.js` (and to `RTL` there if it's written right to left), then
+  `echo {} > src/lang/<code>.json` and `npm run lang`.
 
 ## Files
 - `server.js`: local server. It serves the page, stores shared state in `data/` and relays tracking to the OBS overlay
 - `src/`: the page (tracking, model, face designer, UI), shared with the MC Skin VTuber Studio app
 - `src/cape.js` / `src/capepicker.js` / `src/capes.json`: cape loading, the cape menu and the built-in list of official capes
+- `src/lang/`: the translations
 - `scripts/get-models.js`: downloads the tracking models into `models/` (run by `npm install`)
 - `scripts/check-*.mjs`: the tests
 - `start.bat`: Windows launcher (installs, starts the server, opens the full-speed browser window)
+- `start.sh`: the same launcher for Linux
 - `src/fonts/Monocraft.ttf`: the nametag's Minecraft-style font, [Monocraft](https://github.com/IdreesInc/Monocraft) by Idrees
   Hassan, under the SIL Open Font License 1.1 (`src/fonts/Monocraft-LICENSE.txt`)
