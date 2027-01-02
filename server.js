@@ -229,6 +229,8 @@ const server = http.createServer((req, res) => {
   let urlPath;
   // A malformed escape like /% throws; uncaught, it would stop the server.
   try { urlPath = decodeURIComponent(new URL(req.url, 'http://x').pathname); } catch { return send(res, 400, 'Bad request'); }
+  // NUL makes fs throw; on Windows : (streams) and ~ (short names) are other spellings of a blocked path.
+  if (/[\0:~]/.test(urlPath)) return send(res, 400, 'Bad request');
   // Writes only from our own pages (blocks other websites from changing your setup).
   if (req.method !== 'GET' && req.method !== 'HEAD' && !allowedOrigin(req.headers.origin, true)) return send(res, 403, 'Forbidden');
   if (urlPath === '/api/state') {
@@ -265,7 +267,7 @@ const server = http.createServer((req, res) => {
   // Never serve stored data or dotfiles (.env holds your keys). Checked on the resolved path, not the
   // URL text: on Windows /DATA/ and /data%5C reach the same folder as /data/.
   const fold = (p) => (process.platform === 'win32' ? p.toLowerCase() : p);
-  if (fold(file).startsWith(fold(DATA) + path.sep) || path.relative(ROOT, file).split(path.sep).some((s) => s.startsWith('.'))) {
+  if ([DATA, path.join(ROOT, 'data')].some((d) => fold(file).startsWith(fold(d) + path.sep)) || path.relative(ROOT, file).split(path.sep).some((s) => s.startsWith('.'))) {
     return send(res, 404, 'Not found');
   }
   serveFile(res, file, TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream');
